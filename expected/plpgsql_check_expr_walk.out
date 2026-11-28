@@ -1290,7 +1290,32 @@ select * from plpgsql_check_function('ew_f18i', fatal_errors => false, security_
  --            ^
 (3 rows)
 
+-- the same for errors found by the parser of the format specifier, and
+-- for the check of the assignment of a variable
+create function ew_f18j(p text)
+returns void as $$
+declare v text;
+begin
+  execute format('select %I %', p);
+  v := format('select %L %0$s', p);
+  execute v;
+end;
+$$ language plpgsql;
+select * from plpgsql_check_function('ew_f18j', fatal_errors => false, security_warnings => true);
+                                 plpgsql_check_function                                  
+-----------------------------------------------------------------------------------------
+ error:22023:4:EXECUTE:unterminated format() type specifier
+ Query: format('select %I %', p)
+ --            ^
+ Hint: For a single "%%" use "%%%%".
+ error:22023:5:assignment:format specifies argument 0, but arguments are numbered from 1
+ Query: v := format('select %L %0$s', p)
+ --                 ^
+ Context: at assignment to variable "v" declared on line 2
+(8 rows)
+
 drop function ew_f18i(text);
+drop function ew_f18j(text);
 -- the result of COALESCE, CASE, NULLIF, GREATEST and LEAST can be
 -- the value of an unsanitized argument, so it is not safe, and a variable
 -- assigned from such an expression is not sanitized
