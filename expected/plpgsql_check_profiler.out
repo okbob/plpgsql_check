@@ -3714,4 +3714,17 @@ select exec_stmts, exec_stmts_err, raised_errors, source from plpgsql_profiler_f
             |                |               | end;
 (4 rows)
 
+-- both variants should return raised_errors as int8[]
+select pg_typeof(raised_errors) from plpgsql_profiler_function_tb('fx_inner()'::regprocedure) limit 1;
+ pg_typeof 
+-----------
+ bigint[]
+(1 row)
+
+select pg_typeof(raised_errors) from plpgsql_profiler_function_tb('fx_inner') limit 1;
+ pg_typeof 
+-----------
+ bigint[]
+(1 row)
+
 set plpgsql_check.profiler to off;
