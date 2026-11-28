@@ -193,6 +193,8 @@ typedef struct PLpgSQL_checkstate
 	PLpgSQL_execstate *estate;	/* check state is estate extension */
 	MemoryContext check_cxt;
 	List	   *exprs;			/* list of all expression created by checker */
+	List	   *detached_plans; /* (expr, plan) pairs of foreign plans
+								 * detached from expressions */
 	bool		is_active_mode; /* true, when checking is started by
 								 * plpgsql_check_function */
 	Bitmapset  *used_variables; /* track which variables have been used; bit

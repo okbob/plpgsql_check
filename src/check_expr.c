@@ -801,9 +801,32 @@ prepare_plan(PLpgSQL_checkstate *cstate,
 
 		if (!is_valid)
 		{
-			/* replan plan because it is invalid */
-			cstate->exprs = list_delete_ptr(cstate->exprs, expr->plan);
-			SPI_freeplan(expr->plan);
+			if (list_member_ptr(cstate->exprs, expr))
+			{
+				/* replan plan because it is invalid */
+				cstate->exprs = list_delete_ptr(cstate->exprs, expr);
+				SPI_freeplan(expr->plan);
+			}
+			else
+			{
+				MemoryContext oldcxt;
+
+				/*
+				 * The plan was not prepared by this check. It is owned by the
+				 * PL/pgSQL executor (or by an outer check), and it can be in
+				 * use just now by an outer execution of the function, so it
+				 * must not be released. It should not be revalidated here
+				 * either, as that would analyze the query with the fake
+				 * datums of this check. Detach the plan from the expression,
+				 * so that a private plan is prepared instead, and let
+				 * release_exprs() return it back at the end of the check.
+				 */
+				oldcxt = MemoryContextSwitchTo(cstate->check_cxt);
+				cstate->detached_plans = lcons(list_make2(expr, expr->plan),
+											   cstate->detached_plans);
+				MemoryContextSwitchTo(oldcxt);
+			}
+
 			expr->plan = NULL;
 		}
 	}

@@ -19,7 +19,7 @@
  *
  * 3) The environment is referenced by stored execution plans. The actual plan should
  *    not be linked with fake environment. All expressions created in checking time
- *    should be released by release_exprs(cstate.exprs) function.
+ *    should be released by release_exprs(cstate) function.
  *
  */
 

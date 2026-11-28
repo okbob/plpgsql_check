@@ -1032,3 +1032,50 @@ SELECT * FROM plpgsql_check_function('dyncur_fetch_03()');
 
 DROP FUNCTION dyncur_fetch_03();
 DROP FUNCTION dyncur_fetch_set_search_path();
+
+-- The check must not release a plan created by the PL/pgSQL executor, even
+-- if this plan is invalid, because it can be in use by an outer execution of
+-- the checked function. Here the plan of "PERFORM check_self_inner()" is
+-- invalidated and the function is checked while this statement is running.
+CREATE FUNCTION check_self_inner() RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  ALTER FUNCTION check_self_inner() COST 101;
+  PERFORM * FROM plpgsql_check_function('check_self()');
+END;
+$$;
+
+CREATE FUNCTION check_self() RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM check_self_inner();
+END;
+$$;
+
+SELECT check_self();
+
+-- the same with passive mode, the function is checked on recursive call
+CREATE FUNCTION passive_self_inner(n int) RETURNS int LANGUAGE plpgsql AS $$
+BEGIN
+  ALTER FUNCTION passive_self_inner(int) COST 101;
+  RETURN passive_self(n - 1);
+END;
+$$;
+
+CREATE FUNCTION passive_self(n int) RETURNS int LANGUAGE plpgsql AS $$
+DECLARE r int;
+BEGIN
+  IF n <= 0 THEN
+    RETURN 0;
+  END IF;
+  SELECT passive_self_inner(n) INTO r;
+  RETURN r;
+END;
+$$;
+
+SET plpgsql_check.mode = 'every_start';
+SELECT passive_self(1);
+RESET plpgsql_check.mode;
+
+DROP FUNCTION passive_self(int);
+DROP FUNCTION passive_self_inner(int);
+DROP FUNCTION check_self();
+DROP FUNCTION check_self_inner();
