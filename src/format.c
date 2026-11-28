@@ -750,7 +750,11 @@ put_error_text(plpgsql_check_result_info *ri,
 				put_text_line(ri, sinfo.data, sinfo.len);
 				resetStringInfo(&sinfo);
 
-				if (line_caret_pos > 0 && position == 0)
+				/*
+				 * The caret is displayed when the error position is on this
+				 * line (position is 0) or on its end of line (position is 1).
+				 */
+				if (line_caret_pos > 0 && position <= 1)
 				{
 					appendStringInfo(&sinfo, "--     %*s",
 									 line_caret_pos, "^");
@@ -785,7 +789,8 @@ put_error_text(plpgsql_check_result_info *ri,
 			put_text_line(ri, sinfo.data, sinfo.len);
 			resetStringInfo(&sinfo);
 
-			if (line_caret_pos > 0 && position == 0)
+			/* position 1 is the end of input */
+			if (line_caret_pos > 0 && position <= 1)
 			{
 				appendStringInfo(&sinfo, "--     %*s",
 								 line_caret_pos, "^");
