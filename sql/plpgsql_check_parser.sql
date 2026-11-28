@@ -290,6 +290,8 @@ begin
   perform plpgsql_check_pragma('sequence: pg_temp.1');
   perform plpgsql_check_pragma('sequence: pr_sq5 x y');
   perform plpgsql_check_pragma('sequence: "pr_sq6');
+  perform plpgsql_check_pragma('sequence: pr_sq7 cycle');
+  perform plpgsql_check_pragma('sequence: pg_temp.pr_sq8 cycle');
 end;
 $$ language plpgsql;
 

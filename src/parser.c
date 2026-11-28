@@ -1295,9 +1295,9 @@ plpgsql_check_pragma_sequence(PLpgSQL_checkstate *cstate, const char *str, int l
 			if (!_token || (_token->value != PRAGMA_TOKEN_IDENTIF
 							&& _token->value != PRAGMA_TOKEN_QIDENTIF))
 				elog(ERROR, "Syntax error (expected identifier)");
-
-			(void) get_token(&tstate, &token2);
 		}
+		else
+			unget_token(&tstate, _token2);
 
 		if (!tokenizer_eol(&tstate))
 			elog(ERROR, "Syntax error (unexpected chars after sequence name)");
