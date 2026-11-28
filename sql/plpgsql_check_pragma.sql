@@ -217,3 +217,25 @@ $$ language plpgsql;
 select prg_runtime();
 
 drop function prg_runtime();
+
+-- the table and sequence created by pragmas are ephemeral in passive mode
+-- too, so the checked function can create its own table of the same name
+create function prg_passive_tab()
+returns int as $$
+begin
+  create temp table prg_xxx(a int);
+  perform plpgsql_check_pragma('table: prg_xxx(a int)', 'sequence: prg_seq');
+  insert into prg_xxx values(10);
+  return (select a from prg_xxx);
+end;
+$$ language plpgsql;
+
+set plpgsql_check.mode = 'every_start';
+select prg_passive_tab();
+reset plpgsql_check.mode;
+
+-- only the table created by the function exists
+select relname from pg_class where relname in ('prg_xxx', 'prg_seq') and relpersistence = 't';
+
+drop table prg_xxx;
+drop function prg_passive_tab();

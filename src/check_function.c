@@ -664,6 +664,14 @@ passive_check_func_beg(PLpgSQL_execstate *estate, PLpgSQL_function *func, plch_f
 		/* raise warning if search_path is not assigned */
 		do_search_path_assignment_warning(&cstate);
 
+		/*
+		 * Like in active mode, the check runs inside an always rolled back
+		 * subtransaction, so objects created by pragmas (table, sequence) are
+		 * ephemeral and don't affect the execution of the function.
+		 */
+		BeginInternalSubTransaction(NULL);
+		MemoryContextSwitchTo(oldcontext);
+
 		PG_TRY();
 		{
 			/*
@@ -691,6 +699,10 @@ passive_check_func_beg(PLpgSQL_execstate *estate, PLpgSQL_function *func, plch_f
 			}
 
 			release_exprs(&cstate);
+
+			RollbackAndReleaseCurrentSubTransaction();
+			MemoryContextSwitchTo(oldcontext);
+			CurrentResourceOwner = oldowner;
 		}
 		PG_CATCH();
 		{
@@ -700,6 +712,9 @@ passive_check_func_beg(PLpgSQL_execstate *estate, PLpgSQL_function *func, plch_f
 			MemoryContextSwitchTo(oldcontext);
 			edata = CopyErrorData();
 			FlushErrorState();
+
+			RollbackAndReleaseCurrentSubTransaction();
+			MemoryContextSwitchTo(oldcontext);
 			CurrentResourceOwner = oldowner;
 
 			release_exprs(&cstate);
