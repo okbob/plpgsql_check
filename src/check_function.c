@@ -596,7 +596,15 @@ passive_check_func_beg(PLpgSQL_execstate *estate, PLpgSQL_function *func, plch_f
 			cinfo.fn_oid = func->fn_oid;
 		}
 		else
+		{
 			cinfo.volatility = PROVOLATILE_VOLATILE;
+
+			/*
+			 * An inline code block (DO) can use transaction control like a
+			 * procedure.
+			 */
+			cinfo.is_procedure = true;
+		}
 
 		cinfo.fatal_errors = plpgsql_check_fatal_errors;
 		cinfo.other_warnings = plpgsql_check_other_warnings;
