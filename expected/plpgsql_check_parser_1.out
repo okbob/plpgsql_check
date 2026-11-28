@@ -448,6 +448,7 @@ begin
   perform plpgsql_check_pragma('sequence: "pr_sq6');
   perform plpgsql_check_pragma('sequence: pr_sq7 cycle');
   perform plpgsql_check_pragma('sequence: pg_temp.pr_sq8 cycle');
+  perform plpgsql_check_pragma('sequence: pr_sq9 ''x');
 end;
 $$ language plpgsql;
 select * from plpgsql_check_function('pr_sequence');
@@ -465,6 +466,8 @@ WARNING:  Pragma "sequence" on line 8 is not processed.
 DETAIL:  Syntax error (unexpected chars after sequence name)
 WARNING:  Pragma "sequence" on line 9 is not processed.
 DETAIL:  Syntax error (unexpected chars after sequence name)
+WARNING:  Pragma "sequence" on line 10 is not processed.
+DETAIL:  Syntax error (unclosed string literal)
  plpgsql_check_function 
 ------------------------
 (0 rows)

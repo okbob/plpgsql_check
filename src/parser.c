@@ -393,7 +393,7 @@ get_token(TokenizerState *state, PragmaTokenType *token)
 		}
 
 		if (is_error)
-			elog(ERROR, "Syntax error (unclosed quoted identifier)");
+			elog(ERROR, "Syntax error (unclosed string literal)");
 	}
 	else if (is_ident_start(*state->str))
 	{

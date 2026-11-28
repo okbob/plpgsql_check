@@ -292,6 +292,7 @@ begin
   perform plpgsql_check_pragma('sequence: "pr_sq6');
   perform plpgsql_check_pragma('sequence: pr_sq7 cycle');
   perform plpgsql_check_pragma('sequence: pg_temp.pr_sq8 cycle');
+  perform plpgsql_check_pragma('sequence: pr_sq9 ''x');
 end;
 $$ language plpgsql;
 
