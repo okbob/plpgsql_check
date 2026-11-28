@@ -1291,3 +1291,59 @@ select * from plpgsql_check_function('ew_f18i', fatal_errors => false, security_
 (3 rows)
 
 drop function ew_f18i(text);
+-- the result of COALESCE, CASE, NULLIF, GREATEST and LEAST can be
+-- the value of an unsanitized argument, so it is not safe, and a variable
+-- assigned from such an expression is not sanitized
+create function ew_f23a(p text)
+returns void as $$
+declare v text;
+begin
+  execute 'select ' || coalesce(p, '1');
+  execute 'select ' || case when p is null then '1' else p end;
+  execute 'select ' || nullif(p, '');
+  execute 'select ' || greatest(p, '1');
+  execute 'select ' || least(p, '1');
+  v := coalesce(p, '');
+  execute 'select * from ' || v;
+  -- sanitized or constant results are safe
+  execute 'select ' || coalesce(quote_literal(p), '1');
+  execute 'select ' || case when p is null then '1' else quote_literal(p) end;
+  execute 'select ' || nullif('1', p);
+end;
+$$ language plpgsql;
+select * from plpgsql_check_function('ew_f23a', security_warnings => true);
+                           plpgsql_check_function                            
+-----------------------------------------------------------------------------
+ security:00000:4:EXECUTE:text type variable is not sanitized
+ Query: 'select ' || coalesce(p, '1')
+ --                           ^
+ Detail: The EXECUTE expression is SQL injection vulnerable.
+ Hint: Use quote_ident, quote_literal or format function to secure variable.
+ security:00000:5:EXECUTE:text type variable is not sanitized
+ Query: 'select ' || case when p is null then '1' else p end
+ --                                                    ^
+ Detail: The EXECUTE expression is SQL injection vulnerable.
+ Hint: Use quote_ident, quote_literal or format function to secure variable.
+ security:00000:6:EXECUTE:text type variable is not sanitized
+ Query: 'select ' || nullif(p, '')
+ --                         ^
+ Detail: The EXECUTE expression is SQL injection vulnerable.
+ Hint: Use quote_ident, quote_literal or format function to secure variable.
+ security:00000:7:EXECUTE:text type variable is not sanitized
+ Query: 'select ' || greatest(p, '1')
+ --                           ^
+ Detail: The EXECUTE expression is SQL injection vulnerable.
+ Hint: Use quote_ident, quote_literal or format function to secure variable.
+ security:00000:8:EXECUTE:text type variable is not sanitized
+ Query: 'select ' || least(p, '1')
+ --                        ^
+ Detail: The EXECUTE expression is SQL injection vulnerable.
+ Hint: Use quote_ident, quote_literal or format function to secure variable.
+ security:00000:10:EXECUTE:text type variable is not sanitized
+ Query: 'select * from ' || v
+ --                         ^
+ Detail: The EXECUTE expression is SQL injection vulnerable.
+ Hint: Use quote_ident, quote_literal or format function to secure variable.
+(30 rows)
+
+drop function ew_f23a(text);

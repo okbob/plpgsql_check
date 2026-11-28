@@ -1351,6 +1351,43 @@ plpgsql_check_is_sql_injection_vulnerable(PLpgSQL_checkstate *cstate,
 	{
 		return plpgsql_check_is_sql_injection_vulnerable(cstate, expr, (Node *) ((RelabelType *) node)->arg, location);
 	}
+	else if (IsA(node, CoalesceExpr) || IsA(node, MinMaxExpr))
+	{
+		List	   *args = IsA(node, CoalesceExpr) ?
+			((CoalesceExpr *) node)->args : ((MinMaxExpr *) node)->args;
+		ListCell   *lc;
+
+		/* the result can be the value of any argument */
+		foreach(lc, args)
+		{
+			if (plpgsql_check_is_sql_injection_vulnerable(cstate, expr, lfirst(lc), location))
+				return true;
+		}
+
+		return false;
+	}
+	else if (IsA(node, CaseExpr))
+	{
+		CaseExpr   *caseexpr = (CaseExpr *) node;
+		ListCell   *lc;
+
+		/* the result can be the value of any result (but not of a condition) */
+		foreach(lc, caseexpr->args)
+		{
+			CaseWhen   *casewhen = (CaseWhen *) lfirst(lc);
+
+			if (plpgsql_check_is_sql_injection_vulnerable(cstate, expr, (Node *) casewhen->result, location))
+				return true;
+		}
+
+		return caseexpr->defresult &&
+			plpgsql_check_is_sql_injection_vulnerable(cstate, expr, (Node *) caseexpr->defresult, location);
+	}
+	else if (IsA(node, NullIfExpr))
+	{
+		/* the result is NULL or the value of the first argument */
+		return plpgsql_check_is_sql_injection_vulnerable(cstate, expr, linitial(((NullIfExpr *) node)->args), location);
+	}
 	else if (IsA(node, Param))
 	{
 		Param	   *p = (Param *) node;
