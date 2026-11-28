@@ -152,7 +152,7 @@ select * from plpgsql_check_function('ew_f8', fatal_errors => false);
  error:22023:3:RAISE:unterminated format() type specifier
  Query: format('value %', p)
  --            ^
- Hint: For a single "%%" use "%%%%".
+ Hint: For a single "%" use "%%".
  warning extra:00000:unused parameter "w"
 (5 rows)
 
@@ -168,7 +168,7 @@ select * from plpgsql_check_function('ew_f8a', fatal_errors => false);
  error:22023:3:RAISE:unterminated format() type specifier
  Query: format('value %1', p)
  --            ^
- Hint: For a single "%%" use "%%%%".
+ Hint: For a single "%" use "%%".
 (4 rows)
 
 create function ew_f8b(p text)
@@ -183,7 +183,7 @@ select * from plpgsql_check_function('ew_f8b', fatal_errors => false);
  error:22023:3:RAISE:unterminated format() type specifier
  Query: format('value %1$', p)
  --            ^
- Hint: For a single "%%" use "%%%%".
+ Hint: For a single "%" use "%%".
 (4 rows)
 
 create function ew_f8c(p text)
@@ -198,7 +198,7 @@ select * from plpgsql_check_function('ew_f8c', fatal_errors => false);
  error:22023:3:RAISE:unterminated format() type specifier
  Query: format('value %-', p)
  --            ^
- Hint: For a single "%%" use "%%%%".
+ Hint: For a single "%" use "%%".
 (4 rows)
 
 create function ew_f8d(p text)
@@ -213,7 +213,7 @@ select * from plpgsql_check_function('ew_f8d', fatal_errors => false);
  error:22023:3:RAISE:unterminated format() type specifier
  Query: format('value %*', p)
  --            ^
- Hint: For a single "%%" use "%%%%".
+ Hint: For a single "%" use "%%".
 (4 rows)
 
 create function ew_f8e(p text, w int)
@@ -228,7 +228,7 @@ select * from plpgsql_check_function('ew_f8e', fatal_errors => false);
  error:22023:3:RAISE:unterminated format() type specifier
  Query: format('value %*1$', w, p)
  --            ^
- Hint: For a single "%%" use "%%%%".
+ Hint: For a single "%" use "%%".
 (4 rows)
 
 -- the position of the width argument is numbered from one too, and the
@@ -523,7 +523,7 @@ select * from plpgsql_check_function('ew_f18a', fatal_errors => false);
  error:22023:3:EXECUTE:unterminated format() type specifier
  Query: format('select 1 %')
  --            ^
- Hint: For a single "%%" use "%%%%".
+ Hint: For a single "%" use "%%".
 (4 rows)
 
 create function ew_f18b()
@@ -1307,7 +1307,7 @@ select * from plpgsql_check_function('ew_f18j', fatal_errors => false, security_
  error:22023:4:EXECUTE:unterminated format() type specifier
  Query: format('select %I %', p)
  --            ^
- Hint: For a single "%%" use "%%%%".
+ Hint: For a single "%" use "%%".
  error:22023:5:assignment:format specifies argument 0, but arguments are numbered from 1
  Query: v := format('select %L %0$s', p)
  --                 ^

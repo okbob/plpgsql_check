@@ -448,7 +448,7 @@ select * from plpgsql_check_function('memsafety_format_pct()');
  error:22023:3:RAISE:unterminated format() type specifier
  Query: format('abc%')
  --            ^
- Hint: For a single "%%" use "%%%%".
+ Hint: For a single "%" use "%%".
 (4 rows)
 
 drop function memsafety_format_pct();
@@ -463,7 +463,7 @@ select * from plpgsql_check_function('memsafety_format_pct2()');
  error:22023:3:RAISE:unterminated format() type specifier
  Query: format('abc%', 1)
  --            ^
- Hint: For a single "%%" use "%%%%".
+ Hint: For a single "%" use "%%".
 (4 rows)
 
 drop function memsafety_format_pct2();

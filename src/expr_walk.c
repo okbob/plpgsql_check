@@ -491,7 +491,7 @@ plpgsql_check_funcexpr(PLpgSQL_checkstate *cstate, Query *query, char *query_str
 										ERRCODE_INVALID_PARAMETER_VALUE, 0, \
 										"unterminated format() type specifier", \
 										NULL, \
-										"For a single \"%%\" use \"%%%%\".", \
+										"For a single \"%\" use \"%%\".", \
 										PLPGSQL_CHECK_ERROR, \
 										location, \
 										(wp)->query_str, NULL); \
