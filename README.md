@@ -615,7 +615,9 @@ There are some limitations to the query identifier retrieval:
 * query_id of dynamically executed queries are reported only when
   `plpgsql_check.profiler_show_dynquery_query_id` is on (default is off).
   Attention: in this case, the expression that produce query string is
-  executed second by profiler.
+  executed second by profiler (before the statement). This is possible only
+  when the expression has a plan already, so the query identifier is not
+  available for the first execution of the statement in a session.
 
 Attention: An update of shared profiles can decrease performance on servers under higher load.
 

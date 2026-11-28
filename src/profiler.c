@@ -93,6 +93,8 @@ typedef struct StmtInstr
 	instr_time	start_time;
 	instr_time	total;
 	QParams    *qparams;
+	char	   *dynquery;		/* query string evaluated before the
+								 * statement */
 } StmtInstr;
 
 typedef struct StmtStats
@@ -234,9 +236,11 @@ static void init_func_hk(func_hk *hk, Oid fn_oid);
 static void proctuple_init_function_identity_hashkey(plch_fidentity_hk *hk, HeapTuple procTuple);
 static void init_fstats(FuncStats *fs);
 
-static pc_queryid profiler_get_dyn_queryid(PLpgSQL_execstate *estate, PLpgSQL_expr *expr, QParams *qparams);
+static char *profiler_eval_dynquery(PLpgSQL_execstate *estate, PLpgSQL_stmt *stmt, MemoryContext mcxt);
+static pc_queryid profiler_get_dyn_queryid(const char *query_string, QParams *qparams);
 static pc_queryid profiler_get_queryid(PLpgSQL_execstate *estate, PLpgSQL_stmt *stmt,
-									   bool *has_queryid, QParams **qparams, MemoryContext mcxt);
+									   bool *has_queryid, QParams **qparams,
+									   MemoryContext mcxt, const char *dynquery);
 
 static void WelfordVarianceAdd(uint64 *count, float8 *mean, float8 *m2, float8 x);
 static void WelfordVarianceMerge(uint64 *count, float8 *mean, float8 *m2,
@@ -1718,6 +1722,28 @@ profiler_stmt_beg(PLpgSQL_execstate *estate,
 		StmtInstr  *sinstr = &pinfo->sinstrs[stmt->stmtid - 1];
 
 		INSTR_TIME_SET_CURRENT(sinstr->start_time);
+
+		/*
+		 * The query id of a dynamic query requires a second evaluation of
+		 * the expression producing the query string. It has to be done
+		 * before the statement. The statement can change the inputs of the
+		 * expression (so the evaluation could return a different string, or
+		 * fail), and the evaluation would release the value of a RETURN
+		 * executed inside the statement (FOR IN EXECUTE). The query string
+		 * is analyzed after the statement, when the plans of the parameters
+		 * are known to be valid (see profiler_get_queryid).
+		 */
+		if (sinstr->queryid == NOQUERYID && plch_report_dynquery_queryid)
+		{
+			if (sinstr->dynquery)
+			{
+				pfree(sinstr->dynquery);
+				sinstr->dynquery = NULL;
+			}
+
+			sinstr->dynquery = profiler_eval_dynquery(estate, stmt,
+													  pinfo->mcxt);
+		}
 	}
 }
 
@@ -1758,14 +1784,22 @@ profiler_stmt_end(PLpgSQL_execstate *estate,
 		StmtInstr  *sinstr = &pinfo->sinstrs[stmt->stmtid - 1];
 
 		/*
-		 * We can get query id only if stmt_end is not executed in cleaning
-		 * mode, because we need to execute expression
+		 * The query id is taken only when the statement was not aborted. The
+		 * query string of a dynamic query was evaluated before the statement
+		 * (see profiler_stmt_beg).
 		 */
 		if (sinstr->queryid == NOQUERYID)
 			sinstr->queryid = profiler_get_queryid(estate, stmt,
 												   &sinstr->has_queryid,
 												   &sinstr->qparams,
-												   pinfo->mcxt);
+												   pinfo->mcxt,
+												   sinstr->dynquery);
+
+		if (sinstr->dynquery)
+		{
+			pfree(sinstr->dynquery);
+			sinstr->dynquery = NULL;
+		}
 
 		/* Only these statements set a fresh processed-row count. */
 		switch (stmt->cmd_type)
@@ -1836,11 +1870,15 @@ expr_is_volatile(PLpgSQL_expr *expr)
  ***************************************
  */
 
-/* Return the first queryid found in the given PLpgSQL_stmt, if any. */
+/*
+ * Return the first queryid found in the given PLpgSQL_stmt, if any. The query
+ * string of a dynamic query has to be evaluated before the statement, and
+ * passed as dynquery.
+ */
 static pc_queryid
 profiler_get_queryid(PLpgSQL_execstate *estate, PLpgSQL_stmt *stmt,
 					 bool *has_queryid, QParams **qparams,
-					 MemoryContext mcxt)
+					 MemoryContext mcxt, const char *dynquery)
 {
 	PLpgSQL_expr *expr;
 	bool		dynamic;
@@ -1848,6 +1886,17 @@ profiler_get_queryid(PLpgSQL_execstate *estate, PLpgSQL_stmt *stmt,
 	List	   *plan_sources;
 
 	expr = plch_statement_get_expr(stmt, &dynamic, &params, NULL);
+
+	/*
+	 * When the query string was not evaluated before the statement (the
+	 * expression had no plan yet), the query id is not known, and the
+	 * statement is not marked as observed, so the last observed query id is
+	 * retained. Volatile expressions are never evaluated (see below).
+	 */
+	if (dynamic && plch_report_dynquery_queryid && !dynquery &&
+		expr->plan && !expr_is_volatile(expr))
+		return NOQUERYID;
+
 	*has_queryid = (expr != NULL);
 
 	/* fast leaving, when expression has not assigned plan */
@@ -1858,7 +1907,7 @@ profiler_get_queryid(PLpgSQL_execstate *estate, PLpgSQL_stmt *stmt,
 	{
 		Assert(expr);
 
-		if (!plch_report_dynquery_queryid)
+		if (!plch_report_dynquery_queryid || !dynquery)
 			return NOQUERYID;
 
 		/*
@@ -1898,7 +1947,7 @@ profiler_get_queryid(PLpgSQL_execstate *estate, PLpgSQL_stmt *stmt,
 			*qparams = qps;
 		}
 
-		return profiler_get_dyn_queryid(estate, expr, *qparams);
+		return profiler_get_dyn_queryid(dynquery, *qparams);
 	}
 
 	plan_sources = SPI_plan_get_plan_sources(expr->plan);
@@ -1918,26 +1967,45 @@ profiler_get_queryid(PLpgSQL_execstate *estate, PLpgSQL_stmt *stmt,
 	return NOQUERYID;
 }
 
-static pc_queryid
-profiler_get_dyn_queryid(PLpgSQL_execstate *estate, PLpgSQL_expr *expr, QParams *qparams)
+/*
+ * Evaluates the expression producing the query string of a dynamic query
+ * (before the statement). Returns a copy of the query string allocated in
+ * mcxt, or NULL when the statement is not a dynamic query, or when the
+ * expression should not or cannot be evaluated.
+ */
+static char *
+profiler_eval_dynquery(PLpgSQL_execstate *estate, PLpgSQL_stmt *stmt,
+					   MemoryContext mcxt)
 {
+	PLpgSQL_expr *expr;
+	bool		dynamic;
 	MemoryContext oldcxt;
-	Query	   *query;
-	RawStmt    *parsetree;
-	bool		snapshot_set;
-	List	   *parsetree_list;
 	PLpgSQL_var result;
 	PLpgSQL_type typ;
 	char	   *query_string = NULL;
-	Oid		   *paramtypes = NULL;
-	int			nparams = 0;
-	pc_queryid	result_qid;
+	uint64		save_eval_processed;
 
-	if (qparams)
-	{
-		paramtypes = qparams->paramtypes;
-		nparams = qparams->nparams;
-	}
+	expr = plch_statement_get_expr(stmt, &dynamic, NULL, NULL);
+
+	/*
+	 * The expression cannot be evaluated without a plan, so the query id is
+	 * not available for the first execution of the statement in a session.
+	 * Volatile expressions are not evaluated (see profiler_get_queryid).
+	 *
+	 * This design is very defensive - but it can be too limitative.
+	 * For this moment, we can try to use this design, and we will see.
+	 *
+	 * There is a possibility to force to build aux plan for volatility
+	 * detection. But this plan cannnot be persistent, because there is
+	 * not way, how to simply emulate exec_simple_check_plan without
+	 * copy lot of plpgsql code. Another possibility is just call
+	 * assign_expr for any kind of expressions - and accept possible
+	 * risk when the expression is volatile.
+	 */
+	if (!dynamic || !expr || !expr->plan || expr_is_volatile(expr))
+		return NULL;
+
+	Assert(estate->eval_tuptable == NULL);
 
 	memset(&result, 0, sizeof(result));
 	memset(&typ, 0, sizeof(typ));
@@ -1961,17 +2029,75 @@ profiler_get_dyn_queryid(PLpgSQL_execstate *estate, PLpgSQL_expr *expr, QParams 
 
 	oldcxt = MemoryContextSwitchTo(profiler_queryid_mcxt);
 
+	/* don't change the result of GET DIAGNOSTICS ROW_COUNT */
+	save_eval_processed = estate->eval_processed;
 	profiler_plugin.assign_expr(estate, (PLpgSQL_datum *) &result, expr);
+	estate->eval_processed = save_eval_processed;
 
-	if (result.isnull)
+	if (!result.isnull)
 	{
-		MemoryContextSwitchTo(oldcxt);
-		MemoryContextReset(profiler_queryid_mcxt);
-
-		return NOQUERYID;
+		MemoryContextSwitchTo(mcxt);
+		query_string = TextDatumGetCString(result.value);
 	}
 
-	query_string = TextDatumGetCString(result.value);
+	MemoryContextSwitchTo(oldcxt);
+	MemoryContextReset(profiler_queryid_mcxt);
+
+	return query_string;
+}
+
+/*
+ * Errors of the parser should be reported like errors of SPI, not with
+ * position in the top level query.
+ */
+static void
+profiler_dynquery_error_callback(void *arg)
+{
+	const char *query = (const char *) arg;
+	int			syntaxerrposition = geterrposition();
+
+	if (syntaxerrposition > 0)
+	{
+		errposition(0);
+		internalerrposition(syntaxerrposition);
+		internalerrquery(query);
+	}
+	else
+		errcontext("SQL statement \"%s\"", query);
+}
+
+/*
+ * Returns the query id of the query string of a dynamic query, evaluated by
+ * profiler_eval_dynquery.
+ */
+static pc_queryid
+profiler_get_dyn_queryid(const char *query_string, QParams *qparams)
+{
+	MemoryContext oldcxt;
+	Query	   *query;
+	RawStmt    *parsetree;
+	bool		snapshot_set;
+	List	   *parsetree_list;
+	Oid		   *paramtypes = NULL;
+	int			nparams = 0;
+	pc_queryid	result_qid;
+	ErrorContextCallback errcallback;
+
+	if (qparams)
+	{
+		paramtypes = qparams->paramtypes;
+		nparams = qparams->nparams;
+	}
+
+	/* created by profiler_eval_dynquery */
+	Assert(profiler_queryid_mcxt);
+
+	oldcxt = MemoryContextSwitchTo(profiler_queryid_mcxt);
+
+	errcallback.callback = profiler_dynquery_error_callback;
+	errcallback.arg = unconstify(char *, query_string);
+	errcallback.previous = error_context_stack;
+	error_context_stack = &errcallback;
 
 	/*
 	 * Do basic parsing of the query or queries (this should be safe even if
@@ -1982,6 +2108,7 @@ profiler_get_dyn_queryid(PLpgSQL_execstate *estate, PLpgSQL_expr *expr, QParams 
 	/* The query can be empty. Returns NOQUERYID is this case. */
 	if (!parsetree_list)
 	{
+		error_context_stack = errcallback.previous;
 		MemoryContextSwitchTo(oldcxt);
 		MemoryContextReset(profiler_queryid_mcxt);
 		return NOQUERYID;
@@ -1993,6 +2120,7 @@ profiler_get_dyn_queryid(PLpgSQL_execstate *estate, PLpgSQL_expr *expr, QParams 
 	 */
 	if (list_length(parsetree_list) > 1)
 	{
+		error_context_stack = errcallback.previous;
 		MemoryContextSwitchTo(oldcxt);
 		MemoryContextReset(profiler_queryid_mcxt);
 		return NOQUERYID;
@@ -2015,6 +2143,8 @@ profiler_get_dyn_queryid(PLpgSQL_execstate *estate, PLpgSQL_expr *expr, QParams 
 
 	if (snapshot_set)
 		PopActiveSnapshot();
+
+	error_context_stack = errcallback.previous;
 
 	result_qid = query->queryId;
 
