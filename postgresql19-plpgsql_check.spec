@@ -3,7 +3,7 @@
 %global sname plpgsql_check
 
 Name:		%{sname}_%{pgmajorversion}
-Version:	2.11.1
+Version:	2.11.3
 Release:	1%{?dist}
 Summary:	Additional tools for plpgsql functions validation
 
