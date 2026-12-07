@@ -45,7 +45,8 @@ enum
 	PLPGSQL_SHOW_DEPENDENCY_FORMAT_TABULAR,
 	PLPGSQL_SHOW_PROFILE_TABULAR,
 	PLPGSQL_SHOW_PROFILE_STATEMENTS_TABULAR,
-	PLPGSQL_SHOW_PROFILE_FUNCTIONS_ALL_TABULAR
+	PLPGSQL_SHOW_PROFILE_FUNCTIONS_ALL_TABULAR,
+	PLPGSQL_SHOW_PROFILE_BRANCHES_TABULAR
 };
 
 enum
@@ -302,6 +303,8 @@ extern void plpgsql_check_put_profile_statement(plpgsql_check_result_info *ri, p
 												int64 exec_stmts, int64 exec_count_err, int64 raised_errors, double total_time, double max_time, int64 processed_rows, const char *stmtname);
 extern void plpgsql_check_put_profile_statement_no_stats(plpgsql_check_result_info *ri, int stmtid, int parent_stmtid,
 														 int block_num, int lineno, const char *stmtname);
+extern void plpgsql_check_put_profile_branch(plpgsql_check_result_info *ri, int stmtid, int branch_num,
+											 const char *branch_kind, int64 exec_count);
 
 extern void plpgsql_check_put_profiler_functions_all_tb(plpgsql_check_result_info *ri, Oid funcoid, int64 exec_count, int64 exec_count_err, int64 raised_errors,
 														double total_time, double avg_time, double stddev_time, double min_time, double max_time);
@@ -472,6 +475,7 @@ extern void plpgsql_check_profiler_iterate_over_all_profiles(plpgsql_check_resul
 extern void plpgsql_check_profiler_init(void);
 
 extern void plch_statements_stats_report(plpgsql_check_info *cinfo, plpgsql_check_result_info *ri);
+extern void plch_branches_stats_report(plpgsql_check_info *cinfo, plpgsql_check_result_info *ri);
 
 
 /*

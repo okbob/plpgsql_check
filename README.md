@@ -703,6 +703,34 @@ An exception while evaluating an `IF` or `ELSIF` condition does not cover a
 branch, including an implicit `ELSE`. An exception after entering a branch
 does count as reaching that branch.
 
+The branches counted by `plpgsql_coverage_branches` can be displayed by function
+`plpgsql_profiler_function_branches_tb` (function `fx1` from the example above,
+after `select fx1(5)`):
+
+    postgres=# select * from plpgsql_profiler_function_branches_tb('fx1');
+     stmtid | branch_num | branch_kind | exec_count
+    --------+------------+-------------+------------
+          2 |          1 | then        |          0
+          2 |          2 | else        |          1
+    (2 rows)
+
+`stmtid` is the ID of the statement that owns the branch (the same ID as in
+`plpgsql_profiler_function_statements_tb`), and `branch_num` is the branch's
+ordinal within this statement. `branch_kind` is one of `loop`, `then`, `elsif`,
+`else`, `implicit else` (an `IF` without `ELSE`), `when`, `case else`, `block`
+and `exception` (the body and the handlers of a block with an `EXCEPTION` clause).
+`exec_count` is the number of executions of the first statement of the branch
+(an empty branch is never executed); for `implicit else` it is derived from
+the executions of the `IF` statement and of its other branches. A branch is
+covered when its `exec_count` is greater than zero, so the result of
+`plpgsql_coverage_branches` is
+`count(*) FILTER (WHERE exec_count > 0)::float8 / count(*)` over these rows.
+Without a collected profile, all counts are zero.
+
+Because the rows contain the execution counts, the branch coverage of one function
+can be merged from more databases by summing `exec_count` grouped by `stmtid`
+and `branch_num`.
+
 ## Note
 
 There is another very good PLpgSQL profiler - https://github.com/glynastill/plprofiler

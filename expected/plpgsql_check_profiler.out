@@ -3728,3 +3728,322 @@ select pg_typeof(raised_errors) from plpgsql_profiler_function_tb('fx_inner') li
 (1 row)
 
 set plpgsql_check.profiler to off;
+-- branches table
+set plpgsql_check.profiler to on;
+create function brtest_if_else(a int)
+returns int as $$
+begin
+  if a > 0 then
+    return 1;
+  else
+    return -1;
+  end if;
+end;
+$$ language plpgsql;
+create function brtest_if_elsif(a int)
+returns int as $$
+begin
+  if a > 0 then
+    return 1;
+  elsif a < 0 then
+    return -1;
+  end if;
+  return 0;
+end;
+$$ language plpgsql;
+-- without profile, all branches are not executed
+select * from plpgsql_profiler_function_branches_tb('brtest_if_else');
+ stmtid | branch_num | branch_kind | exec_count 
+--------+------------+-------------+------------
+      2 |          1 | then        |          0
+      2 |          2 | else        |          0
+(2 rows)
+
+select * from plpgsql_profiler_function_branches_tb('brtest_if_elsif');
+ stmtid | branch_num |  branch_kind  | exec_count 
+--------+------------+---------------+------------
+      2 |          1 | then          |          0
+      2 |          2 | elsif         |          0
+      2 |          3 | implicit else |          0
+(3 rows)
+
+select brtest_if_else(1);
+ brtest_if_else 
+----------------
+              1
+(1 row)
+
+select brtest_if_elsif(1);
+ brtest_if_elsif 
+-----------------
+               1
+(1 row)
+
+-- IF with ELSE and IF with ELSIF without ELSE have same statements,
+-- but different branches
+select b.*, s.stmtname
+  from plpgsql_profiler_function_branches_tb('brtest_if_else') b
+       join plpgsql_profiler_function_statements_tb('brtest_if_else') s using (stmtid);
+ stmtid | branch_num | branch_kind | exec_count | stmtname 
+--------+------------+-------------+------------+----------
+      2 |          1 | then        |          1 | IF
+      2 |          2 | else        |          0 | IF
+(2 rows)
+
+select b.*, s.stmtname
+  from plpgsql_profiler_function_branches_tb('brtest_if_elsif') b
+       join plpgsql_profiler_function_statements_tb('brtest_if_elsif') s using (stmtid);
+ stmtid | branch_num |  branch_kind  | exec_count | stmtname 
+--------+------------+---------------+------------+----------
+      2 |          1 | then          |          1 | IF
+      2 |          2 | elsif         |          0 | IF
+      2 |          3 | implicit else |          0 | IF
+(3 rows)
+
+select count(*) filter (where exec_count > 0)::float8 / count(*) as branches,
+       plpgsql_coverage_branches('brtest_if_else')
+  from plpgsql_profiler_function_branches_tb('brtest_if_else');
+ branches | plpgsql_coverage_branches 
+----------+---------------------------
+      0.5 |                       0.5
+(1 row)
+
+select count(*) filter (where exec_count > 0)::float8 / count(*) as branches,
+       plpgsql_coverage_branches('brtest_if_elsif')
+  from plpgsql_profiler_function_branches_tb('brtest_if_elsif');
+      branches      | plpgsql_coverage_branches 
+--------------------+---------------------------
+ 0.3333333333333333 |        0.3333333333333333
+(1 row)
+
+select brtest_if_elsif(0);
+ brtest_if_elsif 
+-----------------
+               0
+(1 row)
+
+select brtest_if_elsif(0);
+ brtest_if_elsif 
+-----------------
+               0
+(1 row)
+
+select * from plpgsql_profiler_function_branches_tb('brtest_if_elsif(int)'::regprocedure);
+ stmtid | branch_num |  branch_kind  | exec_count 
+--------+------------+---------------+------------
+      2 |          1 | then          |          1
+      2 |          2 | elsif         |          0
+      2 |          3 | implicit else |          2
+(3 rows)
+
+select count(*) filter (where exec_count > 0)::float8 / count(*) as branches,
+       plpgsql_coverage_branches('brtest_if_elsif')
+  from plpgsql_profiler_function_branches_tb('brtest_if_elsif');
+      branches      | plpgsql_coverage_branches 
+--------------------+---------------------------
+ 0.6666666666666666 |        0.6666666666666666
+(1 row)
+
+-- empty branch is never executed
+create function brtest_empty(a int)
+returns int as $$
+begin
+  if a > 0 then
+  else
+    a := -a;
+  end if;
+  return a;
+end;
+$$ language plpgsql;
+select brtest_empty(1);
+ brtest_empty 
+--------------
+            1
+(1 row)
+
+select brtest_empty(-1);
+ brtest_empty 
+--------------
+            1
+(1 row)
+
+select * from plpgsql_profiler_function_branches_tb('brtest_empty');
+ stmtid | branch_num | branch_kind | exec_count 
+--------+------------+-------------+------------
+      2 |          1 | then        |          0
+      2 |          2 | else        |          1
+(2 rows)
+
+select count(*) filter (where exec_count > 0)::float8 / count(*) as branches,
+       plpgsql_coverage_branches('brtest_empty')
+  from plpgsql_profiler_function_branches_tb('brtest_empty');
+ branches | plpgsql_coverage_branches 
+----------+---------------------------
+      0.5 |                       0.5
+(1 row)
+
+create function brtest_case(a int)
+returns text as $$
+begin
+  case a
+    when 1 then
+      return 'one';
+    when 2 then
+      return 'two';
+    else
+      return 'other';
+  end case;
+end;
+$$ language plpgsql;
+create function brtest_case_noelse(a int)
+returns text as $$
+begin
+  case a
+    when 1 then
+      return 'one';
+    when 2 then
+      return 'two';
+  end case;
+end;
+$$ language plpgsql;
+select brtest_case(1);
+ brtest_case 
+-------------
+ one
+(1 row)
+
+select brtest_case(3);
+ brtest_case 
+-------------
+ other
+(1 row)
+
+select brtest_case_noelse(2);
+ brtest_case_noelse 
+--------------------
+ two
+(1 row)
+
+select * from plpgsql_profiler_function_branches_tb('brtest_case');
+ stmtid | branch_num | branch_kind | exec_count 
+--------+------------+-------------+------------
+      2 |          1 | when        |          1
+      2 |          2 | when        |          0
+      2 |          3 | case else   |          1
+(3 rows)
+
+select * from plpgsql_profiler_function_branches_tb('brtest_case_noelse');
+ stmtid | branch_num | branch_kind | exec_count 
+--------+------------+-------------+------------
+      2 |          1 | when        |          0
+      2 |          2 | when        |          1
+(2 rows)
+
+select count(*) filter (where exec_count > 0)::float8 / count(*) as branches,
+       plpgsql_coverage_branches('brtest_case')
+  from plpgsql_profiler_function_branches_tb('brtest_case');
+      branches      | plpgsql_coverage_branches 
+--------------------+---------------------------
+ 0.6666666666666666 |        0.6666666666666666
+(1 row)
+
+select count(*) filter (where exec_count > 0)::float8 / count(*) as branches,
+       plpgsql_coverage_branches('brtest_case_noelse')
+  from plpgsql_profiler_function_branches_tb('brtest_case_noelse');
+ branches | plpgsql_coverage_branches 
+----------+---------------------------
+      0.5 |                       0.5
+(1 row)
+
+create function brtest_loop(a int)
+returns int as $$
+declare s int default 0;
+begin
+  for i in 1..a
+  loop
+    s := s + i;
+  end loop;
+  return s;
+end;
+$$ language plpgsql;
+select brtest_loop(0);
+ brtest_loop 
+-------------
+           0
+(1 row)
+
+select * from plpgsql_profiler_function_branches_tb('brtest_loop');
+ stmtid | branch_num | branch_kind | exec_count 
+--------+------------+-------------+------------
+      2 |          1 | loop        |          0
+(1 row)
+
+select brtest_loop(3);
+ brtest_loop 
+-------------
+           6
+(1 row)
+
+select * from plpgsql_profiler_function_branches_tb('brtest_loop');
+ stmtid | branch_num | branch_kind | exec_count 
+--------+------------+-------------+------------
+      2 |          1 | loop        |          3
+(1 row)
+
+select count(*) filter (where exec_count > 0)::float8 / count(*) as branches,
+       plpgsql_coverage_branches('brtest_loop')
+  from plpgsql_profiler_function_branches_tb('brtest_loop');
+ branches | plpgsql_coverage_branches 
+----------+---------------------------
+        1 |                         1
+(1 row)
+
+create function brtest_block(a int)
+returns int as $$
+begin
+  begin
+    return 10 / a;
+  exception
+    when division_by_zero then
+      return 0;
+    when others then
+      return -1;
+  end;
+end;
+$$ language plpgsql;
+select brtest_block(2);
+ brtest_block 
+--------------
+            5
+(1 row)
+
+select brtest_block(0);
+ brtest_block 
+--------------
+            0
+(1 row)
+
+select * from plpgsql_profiler_function_branches_tb('brtest_block');
+ stmtid | branch_num | branch_kind | exec_count 
+--------+------------+-------------+------------
+      2 |          1 | block       |          2
+      2 |          2 | exception   |          1
+      2 |          3 | exception   |          0
+(3 rows)
+
+select count(*) filter (where exec_count > 0)::float8 / count(*) as branches,
+       plpgsql_coverage_branches('brtest_block')
+  from plpgsql_profiler_function_branches_tb('brtest_block');
+      branches      | plpgsql_coverage_branches 
+--------------------+---------------------------
+ 0.6666666666666666 |        0.6666666666666666
+(1 row)
+
+set plpgsql_check.profiler to off;
+drop function brtest_if_else(int);
+drop function brtest_if_elsif(int);
+drop function brtest_empty(int);
+drop function brtest_case(int);
+drop function brtest_case_noelse(int);
+drop function brtest_loop(int);
+drop function brtest_block(int);

@@ -266,6 +266,22 @@ RETURNS TABLE(stmtid int,
 AS 'MODULE_PATHNAME','plpgsql_profiler_function_statements_tb_name'
 LANGUAGE C STRICT;
 
+CREATE FUNCTION plpgsql_profiler_function_branches_tb(funcoid regprocedure)
+RETURNS TABLE(stmtid int,
+              branch_num int,
+              branch_kind text,
+              exec_count int8)
+AS 'MODULE_PATHNAME','plpgsql_profiler_function_branches_tb'
+LANGUAGE C STRICT;
+
+CREATE FUNCTION plpgsql_profiler_function_branches_tb(name text)
+RETURNS TABLE(stmtid int,
+              branch_num int,
+              branch_kind text,
+              exec_count int8)
+AS 'MODULE_PATHNAME','plpgsql_profiler_function_branches_tb_name'
+LANGUAGE C STRICT;
+
 CREATE FUNCTION plpgsql_profiler_install_fake_queryid_hook()
 RETURNS void AS 'MODULE_PATHNAME','plpgsql_profiler_install_fake_queryid_hook'
 LANGUAGE C STRICT;
