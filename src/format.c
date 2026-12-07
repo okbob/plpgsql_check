@@ -1277,7 +1277,6 @@ plpgsql_check_put_profile_statement_no_stats(plpgsql_check_result_info *ri,
 	SET_RESULT_NULL(Anum_profiler_statements_raised_errors);
 	SET_RESULT_NULL(Anum_profiler_statements_processed_rows);
 	SET_RESULT_NULL(Anum_profiler_statements_total_time);
-	SET_RESULT_NULL(Anum_profiler_statements_total_time);
 	SET_RESULT_NULL(Anum_profiler_statements_max_time);
 	SET_RESULT_NULLABLE_CSTR_TO_TEXT(Anum_profiler_statements_stmtname, stmtname);
 
