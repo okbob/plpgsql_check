@@ -2861,7 +2861,6 @@ coverage_branches_walker(PLpgSQL_stmt *stmt, coverage_branches_context *context)
 		if (stmt_case->have_else)
 			increment_branch_counters(context, stmt_case->else_stmts, NULL);
 
-
 		/*
 		 * CASE has not hypothetical else branch. In this case an exception is
 		 * raised.
