@@ -30,6 +30,8 @@ PG_FUNCTION_INFO_V1(plpgsql_check_function_tb_name);
 PG_FUNCTION_INFO_V1(plpgsql_show_dependency_tb_name);
 PG_FUNCTION_INFO_V1(plpgsql_profiler_function_tb_name);
 PG_FUNCTION_INFO_V1(plpgsql_profiler_function_statements_tb_name);
+PG_FUNCTION_INFO_V1(plpgsql_profiler_function_branches_tb);
+PG_FUNCTION_INFO_V1(plpgsql_profiler_function_branches_tb_name);
 PG_FUNCTION_INFO_V1(plpgsql_profiler_functions_all_tb);
 
 #define ERR_NULL_OPTION(option)		ereport(ERROR, \
@@ -569,6 +571,46 @@ profiler_function_statements_tb_internal(Oid fnoid, FunctionCallInfo fcinfo)
 }
 
 /*
+ * Displaying a function branches profile
+ */
+static Datum
+profiler_function_branches_tb_internal(Oid fnoid, FunctionCallInfo fcinfo)
+{
+	plpgsql_check_info cinfo;
+	plpgsql_check_result_info ri;
+	ReturnSetInfo *rsinfo;
+
+	plpgsql_check_check_ext_version(fcinfo->flinfo->fn_oid);
+
+	Assert(PG_NARGS() == 1);
+
+	/* check to see if caller supports us returning a tuplestore */
+	rsinfo = (ReturnSetInfo *) fcinfo->resultinfo;
+	SetReturningFunctionCheck(rsinfo);
+
+	plpgsql_check_info_init(&cinfo, fnoid);
+	cinfo.show_profile = true;
+
+	cinfo.proctuple = SearchSysCache1(PROCOID, ObjectIdGetDatum(cinfo.fn_oid));
+	if (!HeapTupleIsValid(cinfo.proctuple))
+		elog(ERROR, "cache lookup failed for function %u", cinfo.fn_oid);
+
+	plpgsql_check_get_function_info(&cinfo);
+
+	plpgsql_check_precheck_conditions(&cinfo);
+
+	plpgsql_check_init_ri(&ri, PLPGSQL_SHOW_PROFILE_BRANCHES_TABULAR, rsinfo);
+
+	plch_branches_stats_report(&cinfo, &ri);
+
+	plpgsql_check_finalize_ri(&ri);
+
+	ReleaseSysCache(cinfo.proctuple);
+
+	return (Datum) 0;
+}
+
+/*
  * Public functions
  */
 Datum
@@ -721,6 +763,19 @@ plpgsql_profiler_function_statements_tb(PG_FUNCTION_ARGS)
 }
 
 Datum
+plpgsql_profiler_function_branches_tb(PG_FUNCTION_ARGS)
+{
+	Oid			fnoid;
+
+	if (PG_ARGISNULL(0))
+		ERR_NULL_OPTION("funcoid");
+
+	fnoid = PG_GETARG_OID(0);
+
+	return profiler_function_branches_tb_internal(fnoid, fcinfo);
+}
+
+Datum
 plpgsql_check_function_name(PG_FUNCTION_ARGS)
 {
 	Oid			fnoid;
@@ -793,6 +848,21 @@ plpgsql_profiler_function_statements_tb_name(PG_FUNCTION_ARGS)
 	fnoid = plpgsql_check_parse_name_or_signature(name_or_signature);
 
 	return profiler_function_statements_tb_internal(fnoid, fcinfo);
+}
+
+Datum
+plpgsql_profiler_function_branches_tb_name(PG_FUNCTION_ARGS)
+{
+	Oid			fnoid;
+	char	   *name_or_signature;
+
+	if (PG_ARGISNULL(0))
+		ERR_NULL_OPTION("name");
+
+	name_or_signature = text_to_cstring(PG_GETARG_TEXT_PP(0));
+	fnoid = plpgsql_check_parse_name_or_signature(name_or_signature);
+
+	return profiler_function_branches_tb_internal(fnoid, fcinfo);
 }
 
 Datum

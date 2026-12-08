@@ -2760,31 +2760,55 @@ coverage_statements_walker(PLpgSQL_stmt *stmt, coverage_statements_context *cont
  * Coverage branches is more difficult, because we have not branch walker.
  * Any branch is a list of statements, and we can check of number of execution
  * of first statement in the list.
+ *
+ * When ri is not NULL, then every counted branch is stored to the result too
+ * (plpgsql_profiler_function_branches_tb), so the branch coverage metric and
+ * the branches report are calculated by one walk.
  */
 typedef struct coverage_branches_context
 {
 	int			nbranches;
 	int			nexecuted_branches;
 	StmtStats  *sstats;
+	plpgsql_check_result_info *ri;
+	int		   *naturalids;
 } coverage_branches_context;
 
-static void
-increment_branch_counters(coverage_branches_context *context, List *stmts,
-						  int64 *sum_exec_count)
+/*
+ * Returns number of executions of the branch - it is number of execution
+ * of the first statement of the branch. Empty branch is never executed.
+ */
+static int64
+branch_exec_count(coverage_branches_context *context, List *stmts)
 {
-	context->nbranches += 1;
-
 	if (stmts && context->sstats)
 	{
 		PLpgSQL_stmt *stmt = (PLpgSQL_stmt *) linitial(stmts);
-		int64		exec_count = context->sstats[stmt->stmtid - 1].exec_count;
 
-		if (exec_count > 0)
-			context->nexecuted_branches += 1;
-
-		if (sum_exec_count)
-			*sum_exec_count += exec_count;
+		return context->sstats[stmt->stmtid - 1].exec_count;
 	}
+
+	return 0;
+}
+
+static void
+increment_branch_counters(coverage_branches_context *context,
+						  PLpgSQL_stmt *stmt,
+						  int branch_num,
+						  const char *branch_kind,
+						  int64 exec_count)
+{
+	context->nbranches += 1;
+
+	if (exec_count > 0)
+		context->nexecuted_branches += 1;
+
+	if (context->ri)
+		plpgsql_check_put_profile_branch(context->ri,
+										 context->naturalids[stmt->stmtid],
+										 branch_num,
+										 branch_kind,
+										 exec_count);
 }
 
 static void
@@ -2792,36 +2816,42 @@ coverage_branches_walker(PLpgSQL_stmt *stmt, coverage_branches_context *context)
 {
 	List	   *stmts;
 	ListCell   *lc;
+	int			branch_num = 0;
 
 #define IS_PLPGSQL_STMT(stmt, typ)		(stmt->cmd_type == typ)
 
 	if (plch_statement_is_loop(stmt))
 	{
 		stmts = plch_statement_get_loop_body(stmt);
-		increment_branch_counters(context, stmts, NULL);
+		increment_branch_counters(context, stmt, ++branch_num, "loop",
+								  branch_exec_count(context, stmts));
 	}
 	else if (IS_PLPGSQL_STMT(stmt, PLPGSQL_STMT_IF))
 	{
 		PLpgSQL_stmt_if *stmt_if = (PLpgSQL_stmt_if *) stmt;
+		int64		exec_count;
 		int64		sum_exec_count = 0;
 
-		increment_branch_counters(context, stmt_if->then_body, &sum_exec_count);
+		exec_count = branch_exec_count(context, stmt_if->then_body);
+		increment_branch_counters(context, stmt, ++branch_num, "then", exec_count);
+		sum_exec_count += exec_count;
 
 		foreach(lc, stmt_if->elsif_list)
 		{
 			stmts = ((PLpgSQL_if_elsif *) lfirst(lc))->stmts;
 
-			increment_branch_counters(context, stmts, &sum_exec_count);
+			exec_count = branch_exec_count(context, stmts);
+			increment_branch_counters(context, stmt, ++branch_num, "elsif", exec_count);
+			sum_exec_count += exec_count;
 		}
 
 		if (stmt_if->else_body)
 		{
-			increment_branch_counters(context, stmt_if->else_body, NULL);
+			increment_branch_counters(context, stmt, ++branch_num, "else",
+									  branch_exec_count(context, stmt_if->else_body));
 		}
 		else
 		{
-			context->nbranches += 1;
-
 			/*
 			 * When IF has not ELSE branch, we have to calculate it with
 			 * hypothetical else branch. In this case we have a little problem
@@ -2829,16 +2859,16 @@ coverage_branches_walker(PLpgSQL_stmt *stmt, coverage_branches_context *context)
 			 * from IF statements execution and all real branch execution,
 			 * excluding attempts that failed while evaluating a condition.
 			 */
+			exec_count = 0;
+
 			if (context->sstats)
 			{
 				StmtStats  *sstats = &context->sstats[stmt->stmtid - 1];
-				int64		hyp_exec_count;
 
-				hyp_exec_count = sstats->exec_count - sstats->exec_count_cond_err - sum_exec_count;
-
-				if (hyp_exec_count > 0)
-					context->nexecuted_branches += 1;
+				exec_count = sstats->exec_count - sstats->exec_count_cond_err - sum_exec_count;
 			}
+
+			increment_branch_counters(context, stmt, ++branch_num, "implicit else", exec_count);
 		}
 	}
 	else if (IS_PLPGSQL_STMT(stmt, PLPGSQL_STMT_CASE))
@@ -2848,7 +2878,8 @@ coverage_branches_walker(PLpgSQL_stmt *stmt, coverage_branches_context *context)
 		foreach(lc, stmt_case->case_when_list)
 		{
 			stmts = ((PLpgSQL_case_when *) lfirst(lc))->stmts;
-			increment_branch_counters(context, stmts, NULL);
+			increment_branch_counters(context, stmt, ++branch_num, "when",
+									  branch_exec_count(context, stmts));
 		}
 
 		/*
@@ -2878,12 +2909,14 @@ coverage_branches_walker(PLpgSQL_stmt *stmt, coverage_branches_context *context)
 			 * maybe not accurate - but it is consistent with the variant
 			 * without the exception handling. We check only first statement.
 			 */
-			increment_branch_counters(context, stmt_block->body, NULL);
+			increment_branch_counters(context, stmt, ++branch_num, "block",
+									  branch_exec_count(context, stmt_block->body));
 
 			foreach(lc, stmt_block->exceptions->exc_list)
 			{
 				stmts = ((PLpgSQL_exception *) lfirst(lc))->action;
-				increment_branch_counters(context, stmts, NULL);
+				increment_branch_counters(context, stmt, ++branch_num, "exception",
+										  branch_exec_count(context, stmts));
 			}
 		}
 	}
@@ -2891,8 +2924,13 @@ coverage_branches_walker(PLpgSQL_stmt *stmt, coverage_branches_context *context)
 	plch_statement_tree_walker(stmt, coverage_branches_walker, NULL, context);
 }
 
+/*
+ * Calculate coverage metric. When ri is not NULL, then the branches are
+ * stored to ri too (it is used only for branches coverage).
+ */
 static double
-coverage_compute(PLpgSQL_stmt *stmt, StmtStats *sstats, int ct)
+coverage_compute(PLpgSQL_stmt *stmt, StmtStats *sstats, int ct,
+				 plpgsql_check_result_info *ri, int *naturalids)
 {
 	if (ct == COVERAGE_STATEMENTS)
 	{
@@ -2916,6 +2954,8 @@ coverage_compute(PLpgSQL_stmt *stmt, StmtStats *sstats, int ct)
 		loccontext.nbranches = 0;
 		loccontext.nexecuted_branches = 0;
 		loccontext.sstats = sstats;
+		loccontext.ri = ri;
+		loccontext.naturalids = naturalids;
 
 		coverage_branches_walker(stmt, &loccontext);
 
@@ -2927,7 +2967,8 @@ coverage_compute(PLpgSQL_stmt *stmt, StmtStats *sstats, int ct)
 }
 
 static double
-local_coverage_compute(plch_fidentity_hk *hk, PLpgSQL_stmt *stmt, int ct)
+local_coverage_compute(plch_fidentity_hk *hk, PLpgSQL_stmt *stmt, int ct,
+					   plpgsql_check_result_info *ri, int *naturalids)
 {
 	FuncStmtsStats *fss;
 	bool		found;
@@ -2937,11 +2978,12 @@ local_coverage_compute(plch_fidentity_hk *hk, PLpgSQL_stmt *stmt, int ct)
 										 HASH_FIND,
 										 &found);
 
-	return coverage_compute(stmt, found ? fss->sstats : NULL, ct);
+	return coverage_compute(stmt, found ? fss->sstats : NULL, ct, ri, naturalids);
 }
 
 static double
-shared_coverage_compute(plch_fidentity_hk *hk, PLpgSQL_stmt *stmt, int ct)
+shared_coverage_compute(plch_fidentity_hk *hk, PLpgSQL_stmt *stmt, int ct,
+						plpgsql_check_result_info *ri, int *naturalids)
 {
 	FuncStmtsStats *fss;
 	StmtStats  *sstats = NULL;
@@ -2958,7 +3000,7 @@ shared_coverage_compute(plch_fidentity_hk *hk, PLpgSQL_stmt *stmt, int ct)
 	if (found)
 		sstats = statement_stats_local_copy(fss);
 
-	result = coverage_compute(stmt, sstats, ct);
+	result = coverage_compute(stmt, sstats, ct, ri, naturalids);
 
 	if (sstats)
 		pfree(sstats);
@@ -3003,9 +3045,52 @@ coverage_internal(Oid fnoid, int ct)
 	plch_init_fidentity_hk(&hk, func);
 
 	if (USE_SHARED_FUNC_STMTS_STATS)
-		return shared_coverage_compute(&hk, (PLpgSQL_stmt *) func->action, ct);
+		return shared_coverage_compute(&hk, (PLpgSQL_stmt *) func->action, ct,
+									   NULL, NULL);
 	else
-		return local_coverage_compute(&hk, (PLpgSQL_stmt *) func->action, ct);
+		return local_coverage_compute(&hk, (PLpgSQL_stmt *) func->action, ct,
+									  NULL, NULL);
+}
+
+/*
+ * Working horse for plpgsql_profiler_function_branches_tb.
+ *
+ * Store any branch counted by branch coverage metric to result. It uses
+ * same walker like plpgsql_coverage_branches, so the result is consistent
+ * with this metric. The branches are identified by natural statement IDs
+ * like statements in plpgsql_profiler_function_statements_tb.
+ */
+void
+plch_branches_stats_report(plpgsql_check_info *cinfo,
+						   plpgsql_check_result_info *ri)
+{
+	LOCAL_FCINFO(fake_fcinfo, 0);
+	plch_fidentity_hk hk;
+	PLpgSQL_function *func;
+	PLpgSQL_stmt *stmt;
+	plch_fextra *fextra;
+
+	func = cinfo_get_function(cinfo, fake_fcinfo);
+	plch_init_fidentity_hk(&hk, func);
+
+	fextra = plch_get_fextra(func);
+
+	stmt = (PLpgSQL_stmt *) func->action;
+
+	PG_TRY();
+	{
+		if (USE_SHARED_FUNC_STMTS_STATS)
+			(void) shared_coverage_compute(&hk, stmt, COVERAGE_BRANCHES,
+										   ri, fextra->naturalids);
+		else
+			(void) local_coverage_compute(&hk, stmt, COVERAGE_BRANCHES,
+										  ri, fextra->naturalids);
+	}
+	PG_FINALLY();
+	{
+		plch_release_fextra(fextra);
+	}
+	PG_END_TRY();
 }
 
 Datum

@@ -113,6 +113,17 @@ static void put_error_tabular(plpgsql_check_result_info *ri, PLpgSQL_execstate *
 #define Anum_profiler_statements_stmtname			12
 
 /*
+ * columns of plpgsql_profiler_function_branches_tb result
+ *
+ */
+#define Natts_profiler_branches					4
+
+#define Anum_profiler_branches_stmtid			0
+#define Anum_profiler_branches_branch_num		1
+#define Anum_profiler_branches_branch_kind		2
+#define Anum_profiler_branches_exec_count		3
+
+/*
  * columns of plpgsql_profiler_functions_all_tb result
  *
  */
@@ -236,6 +247,9 @@ plpgsql_check_init_ri(plpgsql_check_result_info *ri,
 			break;
 		case PLPGSQL_SHOW_PROFILE_FUNCTIONS_ALL_TABULAR:
 			natts = Natts_profiler_functions_all_tb;
+			break;
+		case PLPGSQL_SHOW_PROFILE_BRANCHES_TABULAR:
+			natts = Natts_profiler_branches;
 			break;
 		default:
 			elog(ERROR, "unknown format %d", format);
@@ -1263,7 +1277,6 @@ plpgsql_check_put_profile_statement_no_stats(plpgsql_check_result_info *ri,
 	SET_RESULT_NULL(Anum_profiler_statements_raised_errors);
 	SET_RESULT_NULL(Anum_profiler_statements_processed_rows);
 	SET_RESULT_NULL(Anum_profiler_statements_total_time);
-	SET_RESULT_NULL(Anum_profiler_statements_total_time);
 	SET_RESULT_NULL(Anum_profiler_statements_max_time);
 	SET_RESULT_NULLABLE_CSTR_TO_TEXT(Anum_profiler_statements_stmtname, stmtname);
 
@@ -1278,6 +1291,32 @@ plpgsql_check_put_profile_statement_no_stats(plpgsql_check_result_info *ri,
 	tuplestore_putvalues(ri->tuple_store, ri->tupdesc, values, nulls);
 }
 
+
+/*
+ * Store one output row of profiler to result tuplestore in branch
+ * oriented format
+ *
+ */
+void
+plpgsql_check_put_profile_branch(plpgsql_check_result_info *ri,
+								 int stmtid,
+								 int branch_num,
+								 const char *branch_kind,
+								 int64 exec_count)
+{
+	Datum		values[Natts_profiler_branches];
+	bool		nulls[Natts_profiler_branches];
+
+	Assert(ri->tuple_store);
+	Assert(ri->tupdesc);
+
+	SET_RESULT_INT32(Anum_profiler_branches_stmtid, stmtid);
+	SET_RESULT_INT32(Anum_profiler_branches_branch_num, branch_num);
+	SET_RESULT(Anum_profiler_branches_branch_kind, CStringGetTextDatum(branch_kind));
+	SET_RESULT_INT64(Anum_profiler_branches_exec_count, exec_count);
+
+	tuplestore_putvalues(ri->tuple_store, ri->tupdesc, values, nulls);
+}
 
 void
 plpgsql_check_put_profiler_functions_all_tb(plpgsql_check_result_info *ri,
