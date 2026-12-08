@@ -46,7 +46,7 @@
 
 PG_MODULE_MAGIC_EXT(
 					.name = "plpgsql_check",
-					.version = "2.11.3"
+					.version = "2.12.0"
 );
 
 #else
