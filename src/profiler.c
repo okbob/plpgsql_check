@@ -2890,7 +2890,8 @@ coverage_branches_walker(PLpgSQL_stmt *stmt, coverage_branches_context *context)
 		 * that can execute implicit else paths.
 		 */
 		if (stmt_case->have_else)
-			increment_branch_counters(context, stmt_case->else_stmts, NULL);
+			increment_branch_counters(context, stmt, ++branch_num, "case else",
+				    branch_exec_count(context, stmt_case->else_stmts));
 
 		/*
 		 * CASE has not hypothetical else branch. In this case an exception is
