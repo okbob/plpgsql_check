@@ -2792,13 +2792,14 @@ branch_exec_count(coverage_branches_context *context, List *stmts)
 }
 
 static void
-increment_branch_counters(coverage_branches_context *context,
-						  PLpgSQL_stmt *stmt,
-						  int branch_num,
-						  const char *branch_kind,
-						  int64 exec_count)
+new_coverage_branch(coverage_branches_context *context,
+					PLpgSQL_stmt *stmt,
+					int *branch_num,
+					const char *branch_kind,
+					int64 exec_count)
 {
 	context->nbranches += 1;
+	*branch_num += 1;
 
 	if (exec_count > 0)
 		context->nexecuted_branches += 1;
@@ -2806,7 +2807,7 @@ increment_branch_counters(coverage_branches_context *context,
 	if (context->ri)
 		plpgsql_check_put_profile_branch(context->ri,
 										 context->naturalids[stmt->stmtid],
-										 branch_num,
+										 *branch_num,
 										 branch_kind,
 										 exec_count);
 }
@@ -2823,8 +2824,8 @@ coverage_branches_walker(PLpgSQL_stmt *stmt, coverage_branches_context *context)
 	if (plch_statement_is_loop(stmt))
 	{
 		stmts = plch_statement_get_loop_body(stmt);
-		increment_branch_counters(context, stmt, ++branch_num, "loop",
-								  branch_exec_count(context, stmts));
+		new_coverage_branch(context, stmt, &branch_num, "loop",
+							branch_exec_count(context, stmts));
 	}
 	else if (IS_PLPGSQL_STMT(stmt, PLPGSQL_STMT_IF))
 	{
@@ -2833,7 +2834,7 @@ coverage_branches_walker(PLpgSQL_stmt *stmt, coverage_branches_context *context)
 		int64		sum_exec_count = 0;
 
 		exec_count = branch_exec_count(context, stmt_if->then_body);
-		increment_branch_counters(context, stmt, ++branch_num, "then", exec_count);
+		new_coverage_branch(context, stmt, &branch_num, "then", exec_count);
 		sum_exec_count += exec_count;
 
 		foreach(lc, stmt_if->elsif_list)
@@ -2841,14 +2842,14 @@ coverage_branches_walker(PLpgSQL_stmt *stmt, coverage_branches_context *context)
 			stmts = ((PLpgSQL_if_elsif *) lfirst(lc))->stmts;
 
 			exec_count = branch_exec_count(context, stmts);
-			increment_branch_counters(context, stmt, ++branch_num, "elsif", exec_count);
+			new_coverage_branch(context, stmt, &branch_num, "elsif", exec_count);
 			sum_exec_count += exec_count;
 		}
 
 		if (stmt_if->else_body)
 		{
-			increment_branch_counters(context, stmt, ++branch_num, "else",
-									  branch_exec_count(context, stmt_if->else_body));
+			new_coverage_branch(context, stmt, &branch_num, "else",
+								branch_exec_count(context, stmt_if->else_body));
 		}
 		else
 		{
@@ -2868,7 +2869,7 @@ coverage_branches_walker(PLpgSQL_stmt *stmt, coverage_branches_context *context)
 				exec_count = sstats->exec_count - sstats->exec_count_cond_err - sum_exec_count;
 			}
 
-			increment_branch_counters(context, stmt, ++branch_num, "implicit else", exec_count);
+			new_coverage_branch(context, stmt, &branch_num, "implicit else", exec_count);
 		}
 	}
 	else if (IS_PLPGSQL_STMT(stmt, PLPGSQL_STMT_CASE))
@@ -2878,8 +2879,8 @@ coverage_branches_walker(PLpgSQL_stmt *stmt, coverage_branches_context *context)
 		foreach(lc, stmt_case->case_when_list)
 		{
 			stmts = ((PLpgSQL_case_when *) lfirst(lc))->stmts;
-			increment_branch_counters(context, stmt, ++branch_num, "when",
-									  branch_exec_count(context, stmts));
+			new_coverage_branch(context, stmt, &branch_num, "when",
+								branch_exec_count(context, stmts));
 		}
 
 		/*
@@ -2890,8 +2891,8 @@ coverage_branches_walker(PLpgSQL_stmt *stmt, coverage_branches_context *context)
 		 * that can execute implicit else paths.
 		 */
 		if (stmt_case->have_else)
-			increment_branch_counters(context, stmt, ++branch_num, "case else",
-				    branch_exec_count(context, stmt_case->else_stmts));
+			new_coverage_branch(context, stmt, &branch_num, "case else",
+								branch_exec_count(context, stmt_case->else_stmts));
 
 		/*
 		 * CASE has not hypothetical else branch. In this case an exception is
@@ -2910,14 +2911,14 @@ coverage_branches_walker(PLpgSQL_stmt *stmt, coverage_branches_context *context)
 			 * maybe not accurate - but it is consistent with the variant
 			 * without the exception handling. We check only first statement.
 			 */
-			increment_branch_counters(context, stmt, ++branch_num, "block",
+			new_coverage_branch(context, stmt, &branch_num, "block",
 									  branch_exec_count(context, stmt_block->body));
 
 			foreach(lc, stmt_block->exceptions->exc_list)
 			{
 				stmts = ((PLpgSQL_exception *) lfirst(lc))->action;
-				increment_branch_counters(context, stmt, ++branch_num, "exception",
-										  branch_exec_count(context, stmts));
+				new_coverage_branch(context, stmt, &branch_num, "exception",
+									branch_exec_count(context, stmts));
 			}
 		}
 	}
