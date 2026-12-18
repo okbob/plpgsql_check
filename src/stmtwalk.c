@@ -2411,7 +2411,7 @@ check_dynamic_sql(PLpgSQL_checkstate *cstate,
 
 	if (dynquery)
 	{
-		volatile PLpgSQL_expr *dynexpr = NULL;
+		PLpgSQL_expr *dynexpr = NULL;
 		DynSQLParams *dsp;
 		volatile bool is_ok = true;
 
