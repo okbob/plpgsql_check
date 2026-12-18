@@ -724,19 +724,19 @@ postcheck_cstate_set(PLpgSQL_checkstate *cstate,
  */
 static void
 expr_should_be_unlabeled(PLpgSQL_checkstate *cstate,
-						CachedPlanSource *plansource,
-						char *query_str)
+						 CachedPlanSource *plansource,
+						 char *query_str)
 {
-	RawStmt	   *parsetree = plansource->raw_parse_tree;
+	RawStmt    *parsetree = plansource->raw_parse_tree;
 	SelectStmt *select_stmt = NULL;
 
 	if (!cstate->cinfo->extra_warnings)
 		return;
 
 	/*
-	 * This test should be processed on parse tree. On the Query node
-	 * is not possible detect explicitly used label. Lot of commonly
-	 * used expressions are labeled at this stage (casts, field selection, etc)
+	 * This test should be processed on parse tree. On the Query node is not
+	 * possible detect explicitly used label. Lot of commonly used expressions
+	 * are labeled at this stage (casts, field selection, etc)
 	 */
 	if (IsA(parsetree->stmt, SelectStmt))
 		select_stmt = (SelectStmt *) parsetree->stmt;

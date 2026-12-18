@@ -260,9 +260,9 @@ typedef struct PLpgSQL_checkstate
 	int			sqlerrcode;
 
 	/*
-	 * safe guard - precheck_cstate_set and postcheck_cstate_set should
-	 * be called in correct order - now these routines are idempotent, but
-	 * it should not be in future (or there can be some other dependencies).
+	 * safe guard - precheck_cstate_set and postcheck_cstate_set should be
+	 * called in correct order - now these routines are idempotent, but it
+	 * should not be in future (or there can be some other dependencies).
 	 */
 	bool		in_query_check;
 } PLpgSQL_checkstate;

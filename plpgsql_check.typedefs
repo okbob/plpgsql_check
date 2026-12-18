@@ -2,6 +2,7 @@ A_Const
 A_Expr
 A_Expr_Kind
 AclMode
+AclResult
 AggSplit
 Aggref
 Alias
@@ -33,10 +34,13 @@ CachedPlan
 CachedPlanSource
 CallStmt
 Cardinality
+CaseExpr
+CaseWhen
 CatCList
 CatCTup
 CatCache
 CmdType
+CoalesceExpr
 CoerceParamHook
 CoerceViaIO
 CoercionContext
@@ -191,6 +195,8 @@ MemoryContextCounters
 MemoryContextMethods
 MemoryStatsPrintFunc
 MergeStmt
+MinMaxExpr
+MinMaxOp
 MinimalTuple
 MinimalTupleData
 MultiXactId
@@ -200,6 +206,7 @@ NamedArgExpr
 Node
 NodeInstrumentation
 NodeTag
+NullIfExpr
 NullableDatum
 ObjectType
 OffsetNumber
@@ -216,6 +223,7 @@ PGErrorVerbosity
 PGFunction
 PGPROC
 PGSemaphore
+PLAssignStmt
 PLpgSQL_case_when
 PLpgSQL_checkstate
 PLpgSQL_condition

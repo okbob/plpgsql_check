@@ -93,8 +93,7 @@ typedef struct StmtInstr
 	instr_time	start_time;
 	instr_time	total;
 	QParams    *qparams;
-	char	   *dynquery;		/* query string evaluated before the
-								 * statement */
+	char	   *dynquery;		/* query string evaluated before the statement */
 } StmtInstr;
 
 typedef struct StmtStats
@@ -1724,14 +1723,14 @@ profiler_stmt_beg(PLpgSQL_execstate *estate,
 		INSTR_TIME_SET_CURRENT(sinstr->start_time);
 
 		/*
-		 * The query id of a dynamic query requires a second evaluation of
-		 * the expression producing the query string. It has to be done
-		 * before the statement. The statement can change the inputs of the
-		 * expression (so the evaluation could return a different string, or
-		 * fail), and the evaluation would release the value of a RETURN
-		 * executed inside the statement (FOR IN EXECUTE). The query string
-		 * is analyzed after the statement, when the plans of the parameters
-		 * are known to be valid (see profiler_get_queryid).
+		 * The query id of a dynamic query requires a second evaluation of the
+		 * expression producing the query string. It has to be done before the
+		 * statement. The statement can change the inputs of the expression
+		 * (so the evaluation could return a different string, or fail), and
+		 * the evaluation would release the value of a RETURN executed inside
+		 * the statement (FOR IN EXECUTE). The query string is analyzed after
+		 * the statement, when the plans of the parameters are known to be
+		 * valid (see profiler_get_queryid).
 		 */
 		if (sinstr->queryid == NOQUERYID && plch_report_dynquery_queryid)
 		{
@@ -1992,15 +1991,15 @@ profiler_eval_dynquery(PLpgSQL_execstate *estate, PLpgSQL_stmt *stmt,
 	 * not available for the first execution of the statement in a session.
 	 * Volatile expressions are not evaluated (see profiler_get_queryid).
 	 *
-	 * This design is very defensive - but it can be too limitative.
-	 * For this moment, we can try to use this design, and we will see.
+	 * This design is very defensive - but it can be too limitative. For this
+	 * moment, we can try to use this design, and we will see.
 	 *
 	 * There is a possibility to force to build aux plan for volatility
-	 * detection. But this plan cannnot be persistent, because there is
-	 * not way, how to simply emulate exec_simple_check_plan without
-	 * copy lot of plpgsql code. Another possibility is just call
-	 * assign_expr for any kind of expressions - and accept possible
-	 * risk when the expression is volatile.
+	 * detection. But this plan cannnot be persistent, because there is not
+	 * way, how to simply emulate exec_simple_check_plan without copy lot of
+	 * plpgsql code. Another possibility is just call assign_expr for any kind
+	 * of expressions - and accept possible risk when the expression is
+	 * volatile.
 	 */
 	if (!dynamic || !expr || !expr->plan || expr_is_volatile(expr))
 		return NULL;
@@ -2912,7 +2911,7 @@ coverage_branches_walker(PLpgSQL_stmt *stmt, coverage_branches_context *context)
 			 * without the exception handling. We check only first statement.
 			 */
 			new_coverage_branch(context, stmt, &branch_num, "block",
-									  branch_exec_count(context, stmt_block->body));
+								branch_exec_count(context, stmt_block->body));
 
 			foreach(lc, stmt_block->exceptions->exc_list)
 			{

@@ -2423,8 +2423,8 @@ check_dynamic_sql(PLpgSQL_checkstate *cstate,
 		/*
 		 * The plan cache keeps a pointer to the hook state, and uses it when
 		 * the plan has to be rebuilt (e.g. after a change of search_path).
-		 * The plan can be used after we return (FETCH from a cursor opened
-		 * by OPEN ... FOR EXECUTE), so the state has to live as long as the
+		 * The plan can be used after we return (FETCH from a cursor opened by
+		 * OPEN ... FOR EXECUTE), so the state has to live as long as the
 		 * plan, i.e. until the end of the check.
 		 */
 		dsp = (DynSQLParams *) MemoryContextAllocZero(cstate->check_cxt,

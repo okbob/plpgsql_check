@@ -270,7 +270,7 @@ do_search_path_assignment_warning(PLpgSQL_checkstate *cstate)
 #else
 
 						aclresult = pg_namespace_aclcheck(namespaceId, ACL_ID_PUBLIC,
-													ACL_CREATE);
+														  ACL_CREATE);
 
 #endif
 
@@ -281,8 +281,8 @@ do_search_path_assignment_warning(PLpgSQL_checkstate *cstate)
 							initStringInfo(&message);
 
 							appendStringInfo(&message,
-											"There is a schema \"%s\" in SEARCH_PATH, where PUBLIC can create.",
-											curname);
+											 "There is a schema \"%s\" in SEARCH_PATH, where PUBLIC can create.",
+											 curname);
 
 							plpgsql_check_put_error(cstate,
 													0, 0,
@@ -292,7 +292,7 @@ do_search_path_assignment_warning(PLpgSQL_checkstate *cstate)
 													PLPGSQL_CHECK_WARNING_EXTRA_SECURITY,
 													0, NULL, NULL);
 
-						  pfree(message.data);
+							pfree(message.data);
 						}
 					}
 				}

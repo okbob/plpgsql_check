@@ -536,8 +536,8 @@ plpgsql_check_error_callback(void *arg)
 		}
 
 		/*
-		 * Release the copy of the previous error raised (and handled) by
-		 * this call, if any.
+		 * Release the copy of the previous error raised (and handled) by this
+		 * call, if any.
 		 */
 		plugin_info_release_error(plugin_info);
 
