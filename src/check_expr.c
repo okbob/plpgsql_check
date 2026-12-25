@@ -1144,6 +1144,9 @@ is_pure_expr(PLpgSQL_checkstate *cstate, Query *query, char *query_str)
 	if (list_length(query->targetList) > 1)
 		return false;
 
+	if (query->cteList)
+		return false;
+
 	n = (Node *) linitial(query->targetList);
 
 	if (!IsA(n, TargetEntry))
