@@ -1791,3 +1791,18 @@ drop function sw_fetch_static(numeric);
 drop function sw_fetch_dynamic(text);
 drop function sw_fetch_nonfatal();
 drop table sw_fetch_tab;
+create or replace function f1()
+returns int as $$
+declare r int;
+begin
+  with x as (select 1) select * from x into r;
+  return r;
+end;
+$$ language plpgsql immutable;
+-- should not to raise false alarm SELECT expr INTO var
+select * from plpgsql_check_function('f1', performance_warnings=>true);
+ plpgsql_check_function 
+------------------------
+(0 rows)
+
+drop function f1();
