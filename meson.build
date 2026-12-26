@@ -1,4 +1,4 @@
-project('plpgsql_check', ['c'], version: '2.12.1')
+project('plpgsql_check', ['c'], version: '2.12.2')
 
 pg_config = find_program('pg_config')
 
