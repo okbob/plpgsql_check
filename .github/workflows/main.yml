@@ -9,6 +9,9 @@ on:
 
 jobs:
   test:
+    permissions:
+      contents: read
+      pull-requests: write
     strategy:
       matrix:
         pg: [19, 18, 17, 16, 15, 14]
